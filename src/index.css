@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+/* PUP Unisan — default theme (maroon/gold). Admin can change these later
+   via site_settings; ThemeContext overrides these CSS variables at runtime. */
+:root {
+  --maroon-900: #3f0b16;
+  --maroon-700: #6e1124;
+  --maroon-600: #861a30;
+  --gold-500: #c99a1b;
+  --gold-300: #ecd078;
+  /* Content text is pure black — the content card is white, so black
+     reads best on it. Changed from dark grey #221b1d on 2026-11-29. */
+  --ink: #000000;
+  --muted: #333333;
+  --line: #ddd5d1;
+  --paper: #f6f4f2;
+  --surface: #ffffff;
+  --serif: Georgia, "Iowan Old Style", "Times New Roman", serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+@theme inline {
+  --color-maroon-900: var(--maroon-900);
+  --color-maroon-700: var(--maroon-700);
+  --color-maroon-600: var(--maroon-600);
+  --color-gold-500: var(--gold-500);
+  --color-gold-300: var(--gold-300);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --font-serif: var(--serif);
+  --font-sans: var(--sans);
+}
+
+html {
+  scroll-padding-top: 1rem;
+}
+
+body {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  color: var(--ink);
+  /* Whole-site background: the campus banner photo, dimmed with a light
+     paper overlay so text stays readable. Fixed on desktop, scrolls on
+     mobile (fixed backgrounds are janky on phones).
+     Overlay was 0.86 (photo almost invisible) — lowered to 0.60 on
+     2026-11-29 after Ian said he couldn't see it. */
+  background-image: linear-gradient(rgba(246, 244, 242, 0.60), rgba(246, 244, 242, 0.60)), url('/banner.jpg');
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+}
+
+@media (max-width: 768px) {
+  body {
+    background-attachment: scroll;
+  }
+}
+
+h1, h2, h3 {
+  font-family: var(--serif);
+  line-height: 1.2;
+  color: var(--maroon-700);
+}
+
+/* Hero title on Home: must stay white on the dark photo. The h1 rule
+   above was overriding its white class, so it showed maroon/red and was
+   unreadable — fixed 2026-11-29. */
+#site-title {
+  color: #ffffff;
+}
+
+:focus-visible {
+  outline: 3px solid var(--gold-500);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
