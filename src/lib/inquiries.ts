@@ -1,3 +1,4 @@
+import { logActivity } from './activity'
 import { supabase } from './supabase'
 
 export type InquiryCategory = 'Admission' | 'Enrollment' | 'General'
@@ -11,6 +12,8 @@ export type InquiryInput = {
   phone?: string
   program_of_interest?: string
   preferred_contact?: string
+  /** Honeypot — always empty for humans; Edge Function drops filled values. */
+  website?: string
 }
 
 export type SubmitResult =
@@ -168,4 +171,84 @@ export async function submitInquiry(
     return { ok: false, reason: 'error', message: 'Could not send your request. Please try again.' }
   }
   return { ok: true, mode: 'live' }
+}
+
+/** Password-change request (My account, Dec 11 2026).
+ *
+ *  Ian's password rule: nobody changes a password directly here. The
+ *  user REQUESTS a change; the admin sees it in Manage requests,
+ *  resets the password to the default in Supabase Auth + triggers
+ *  onboarding in Manage accounts, and the user sets their own new
+ *  password in onboarding.
+ *
+ *  Mechanism: a direct insert into inquiries (category General) —
+ *  RLS already allows authenticated INSERT (002) and staff
+ *  admin/lead_manager/manager SELECT (007), so no migration is
+ *  needed. Deliberately NOT the submit-inquiry Edge Function: that
+ *  path is for anonymous public forms (Turnstile + public dedup /
+ *  rate limits) and would email the requester. The duplicate_key is
+ *  one-per-user-per-day, so the unique index is the anti-spam
+ *  backstop even across devices. */
+export type PasswordChangeRequestResult =
+  | { ok: true; alreadyRequested: boolean }
+  | { ok: false; message: string }
+
+function localDateKey(when = new Date()) {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${when.getFullYear()}-${pad(when.getMonth() + 1)}-${pad(when.getDate())}`
+}
+
+export function passwordChangeDuplicateKey(userId: string, when = new Date()) {
+  return `password-change|${userId}|${localDateKey(when)}`
+}
+
+/** Best-effort pending check for today's request. Staff roles can
+ *  read inquiries, so this finds it for them; faculty cannot SELECT
+ *  inquiries under RLS, so for faculty this returns false and the
+ *  page falls back to its local "sent today" marker + the unique
+ *  duplicate_key on insert. */
+export async function hasPasswordChangeRequestToday(userId: string): Promise<boolean> {
+  if (!supabase) return false
+  const { data, error } = await supabase
+    .from('inquiries')
+    .select('id')
+    .eq('duplicate_key', passwordChangeDuplicateKey(userId))
+    .in('status', ['new', 'in_progress'])
+    .limit(1)
+  if (error) return false
+  return (data?.length ?? 0) > 0
+}
+
+export async function requestPasswordChange(input: {
+  userId: string
+  name: string
+  email: string
+  role: string
+}): Promise<PasswordChangeRequestResult> {
+  if (!supabase) return { ok: false, message: 'Supabase is not connected.' }
+  const name = input.name.trim() || input.email
+  const { error } = await supabase.from('inquiries').insert({
+    full_name: name,
+    email: input.email.trim().toLowerCase(),
+    category: 'General',
+    subject: `Password change request — ${name} (${input.email})`,
+    message: [
+      `${name} (${input.role}, login email ${input.email}) is requesting a password change from My account.`,
+      '',
+      'Admin action: reset this account\'s password to the default in Supabase → Authentication, then trigger the reset in Manage accounts so onboarding is forced. The user sets their own new password in onboarding — do not set a personal password for them.',
+      'Note: if the login email above is a temporary address, an email reply will not reach the user; mark this request closed after acting on it.',
+    ].join('\n'),
+    duplicate_key: passwordChangeDuplicateKey(input.userId),
+  })
+  if (error) {
+    // Unique duplicate_key = already requested today (any device).
+    if (error.code === '23505') return { ok: true, alreadyRequested: true }
+    return { ok: false, message: 'Could not send your request. Please try again.' }
+  }
+  logActivity('account.password_change_request', 'profile', input.userId, {
+    summary: `Requested a password change (${input.email})`,
+    email: input.email,
+    role: input.role,
+  })
+  return { ok: true, alreadyRequested: false }
 }

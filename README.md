@@ -155,11 +155,44 @@ first visit, and tapping a reaction or Report without consent re-opens
 it. Honest limit: clearing cookies gives a new device id, so a
 public visitor can react again.
 
-**Turnstile on comments:** not in this step. The check on request
-forms is verified by the submit-inquiry Edge Function; comments have
-no Edge Function yet, so showing the widget there would be a check
-that is never actually verified. It can be added with a small Edge
-Function later, the same way as inquiries.
+**Turnstile on comments:** added in Step 10 — the `submit-comment`
+Edge Function verifies the token server-side (same pattern as
+inquiries). Until that function is deployed, comments fall back to
+the direct insert with the same limits enforced client-side.
+
+**Email without a domain — Brevo (current setup, Dec 11, 2026):**
+The campus has no domain, and Resend without a verified domain only
+delivers to the account owner's own address. So the Edge Functions
+send via **Brevo first** (`supabase/functions/_shared/email.ts`),
+with Resend as fallback. Brevo's free tier (300 emails/day) verifies
+a single sender by email link — no DNS needed.
+
+1. Sign up free at brevo.com (use `ian.access12@gmail.com`).
+   ⚠️ Brevo may ask for phone verification during signup — if it
+   does and no phone is available, that blocks activation; the site
+   keeps working, emails just stay owner-only via Resend meanwhile.
+2. Brevo → Settings → Senders, Domains & Dedicated IPs → Senders →
+   Add a sender: name `PUP Unisan Campus`, email
+   `ian.access12@gmail.com` → click the verification link Brevo
+   emails to that inbox.
+3. Brevo → SMTP & API → API Keys → Generate a new API key. Copy it —
+   shown once. Never paste it in chat or Git.
+4. From the project folder:
+   ```fish
+   supabase secrets set BREVO_API_KEY=<paste-key> BREVO_SENDER_EMAIL=ian.access12@gmail.com
+   supabase functions deploy submit-inquiry
+   supabase functions deploy respond-inquiry
+   ```
+5. Test: send a request on the Admission page with a different email
+   address — the confirmation should arrive there.
+
+Notes: with a Gmail sender, Brevo rewrites the From address to
+`@brevosend.com` (display name stays "PUP Unisan Campus") and
+Reply-To stays `unisan@pup.edu.ph`, so client replies still reach
+the campus inbox. Some mail may land in spam until a real domain is
+verified. When the campus gets a domain, verify it in Brevo (or
+Resend) and update `BREVO_SENDER_EMAIL` / `RESEND_FROM_EMAIL` —
+no code change needed.
 
 ## Step 9 setup (admin pages + Resend)
 
@@ -197,11 +230,10 @@ accounts, admin reads all articles).
 **Creating accounts (manual, option A):** Dashboard → Manage
 accounts → generate a temp email + temp password → Supabase →
 Authentication → Add user with those details (confirm the email
-manually if asked) → copy the new User UID → SQL Editor:
-```sql
-insert into public.profiles (id, email, role, display_name, must_onboard)
-values ('<user id>', '<email>', 'faculty', '<name>', true);
-```
+manually if asked) → copy the new User UID → back in Manage accounts,
+"Finish creating the account" form (UID + email + name + role).
+Step 10 / migration 008 added the admin insert policy for this, so
+the old SQL Editor insert is no longer needed.
 The user logs in with the temp details, is forced through
 onboarding, and sets a real email + new password.
 
@@ -211,15 +243,23 @@ Supabase → Authentication, open the user and set their password to
 the default `PUP-Unisan-2026`. The user logs in with the default and
 is forced to onboarding, where they set their own new password.
 
-**Google sign-in (optional, do it when ready):**
+**Google sign-in — SKIPPED Dec 11, 2026:** Google Cloud requires
+2-step verification on the account and Ian has no phone for that, so
+login is email + password only. The Google UI is hidden behind
+`VITE_GOOGLE_AUTH_ENABLED` (default `false` in `.env.example`); the
+code (`signInWithGoogle` / `linkGoogle`) stays ready. To re-enable
+later: do the three steps below, then set
+`VITE_GOOGLE_AUTH_ENABLED=true` in `.env.local` (and Netlify env).
+
+**Google sign-in setup (when ready):**
 1. Google Cloud Console → create an OAuth client (Web application),
    add authorized redirect URI `https://<your-ref>.supabase.co/auth/v1/callback`.
 2. Supabase → Authentication → Providers → Google → enable it, paste the
    Client ID and Client Secret from Google.
 3. Supabase → Authentication → URL Configuration → Site URL:
    `http://localhost:5173` for local dev (add the Netlify URL later).
-   Until this is done, the "Continue with Google" button will error —
-   email + password login still works.
+   Until this is done AND `VITE_GOOGLE_AUTH_ENABLED=true` is set, the
+   Google UI stays hidden — email + password login works regardless.
 
 Note: the Vite template installed React 19 / Vite 8 / TypeScript 7 — newer
 than the plan's React 18, but compatible with react-router-dom and
@@ -241,14 +281,90 @@ Do not turn on auto-deploy on every push during development — production
 deploys cost Netlify credits (15 credits each on the current free plan).
 
 Build: `npm run build`, publish `dist/`, Node 20.
-Netlify env vars (public only): `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`.
+Netlify env vars (public only): `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`,
+`VITE_TURNSTILE_SITE_KEY`. `netlify.toml` + `public/_redirects` carry the
+build settings and SPA fallback. Full order of operations:
+`../files/production-checklist-dec11.md` (goal files).
 
 ## Structure
 
-- `src/pages/` — the public pages + Dashboard placeholder
+- `src/pages/` — public pages + dashboard (incl. SiteSettings, LogReview)
 - `src/components/Layout.tsx` — header / nav / footer, mobile hamburger
 - `src/content/site.ts` — static copy (Home, Vision, Mission, contact)
 - `src/data/programs.ts` — legacy 8-program fallback list
 - `src/lib/supabase.ts` — Supabase client, null when not configured
 - `src/lib/types.ts` — shared types
-- `src/theme/ThemeContext.tsx` — defaults now; loads site_settings later
+- `src/theme/ThemeContext.tsx` — loads site_settings, live preview for the theme editor
+- `src/lib/activity.ts` — fire-and-forget activity logging (Step 10)
+- `src/lib/settings.ts` / `src/lib/logs.ts` — theme editor + log review data
+
+## Step 10 setup (site appearance + log review) — built Dec 11, 2026
+
+**Run the SQL:** in Supabase → SQL Editor, run
+`supabase/migrations/008_step10_theme_logs.sql` (after 001–007; safe to
+re-run). It adds: admin write on `site_settings`, the `media_assets`
+logo/banner library + public `site-media` Storage bucket,
+`activity_logs` + `activity_logs_archive` + `log_backups` with the
+`backup_old_activity_logs()` archive function, and the admin
+profiles-insert policy used by Manage accounts.
+
+**Site appearance** (`/dashboard/settings`, admin only): primary/accent
+colors (picker + hex), heading/body fonts (presets + custom), site
+name, motto — all previewing live (header included) before Save;
+leaving without saving reverts. Logo/banner uploads go to `site-media`
+and are recorded in `media_assets`; every old version stays in the
+library to switch back in one click, or delete manually — nothing is
+auto-deleted. "Reset to default (maroon/gold)" restores the defaults.
+Header, footer, Home hero, and the whole-site background photo all
+follow these settings, falling back to `/logo.png` + `/banner.jpg`.
+
+**Log review** (`/dashboard/logs`, admin only): last 30 days only,
+filter by date range / actor / action type / free-text search, expand
+an entry for its detail JSON, export the filtered view as CSV or
+JSON. Instrumented actions: settings save/reset/media upload/switch/
+delete, account create/temp-generate/role-change/reset/delete,
+program + announcement create/update/publish/unpublish/delete,
+article create/publish/unpublish/delete, inquiry reply/status change
+(incl. duplicate/spam), comment hide/restore/delete, faculty
+hide/show + own-profile saves. Logging is fire-and-forget — a log
+failure never blocks the action itself.
+
+**Auto-backup before refresh:** entries older than 30 days are copied
+to `activity_logs_archive`, recorded in `log_backups`, and only then
+removed from the live table — never deleted without an archived copy.
+Run it anytime with the "Back up & archive" button on the Log page.
+For automatic nightly runs, enable the `pg_cron` extension
+(Supabase → Database → Extensions) and re-run migration 008; its
+scheduling section is guarded, so the migration succeeds either way.
+Honest limit: without pg_cron enabled there is no automatic schedule —
+the manual button is the backup path, and the panel still only ever
+shows 30 days.
+
+**Also in Step 10:** `submit-comment` Edge Function (Turnstile +
+limits verified server-side for comments; deploy it in the check
+step), hardened `respond-inquiry` 403 diagnostics (server log shows
+caller id/email/role; error distinguishes "no profile" from "role not
+staff"), and account-profile creation from Manage accounts.
+
+## Production checklist (before any Netlify publish)
+
+Order matters — do not publish first and fix later:
+
+1. Run migration `008_step10_theme_logs.sql` in the SQL Editor.
+2. Redeploy Edge Functions: `respond-inquiry` (hardened) and deploy
+   `submit-comment` (new). `submit-inquiry` unchanged.
+3. Live-check on localhost: Check 5 retest, Checks 6–8, Programs Edit,
+   theme editor, log review (see the dated checklist in goal files).
+4. Netlify: create site from this folder/repo, build `npm run build`,
+   publish `dist`, Node 20 (`netlify.toml` already says this). Set env
+   vars `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`,
+   `VITE_TURNSTILE_SITE_KEY` — public values only. NEVER set
+   service-role key, DB password, Resend key, Turnstile secret, or
+   Google secret in Netlify; those live in Supabase function secrets.
+5. Deploy a preview, click through it, then one production deploy.
+6. After deploy: Supabase → Authentication → URL Configuration → add
+   the Netlify URL as Site URL + redirect URL (keep localhost too);
+   add the Netlify domain to the Turnstile site's allowed domains.
+7. Resend limit (unchanged): until a real sending domain is verified
+   in Resend, reply/confirmation emails only reach the Resend account
+   owner's address. Replies still save in the dashboard either way.

@@ -3,21 +3,25 @@
 //   1. Verify the Cloudflare Turnstile token (secret key, server-side only)
 //   2. Check 1-hour duplicate + 3-per-day limit, server-side
 //   3. Save the inquiry to public.inquiries
-//   4. Email the client a confirmation via Resend
+//   4. Email the client a confirmation via Brevo (no-domain workaround,
+//      single verified sender) with Resend as fallback — see
+//      ../_shared/email.ts
 //
 // Deploy (after the Supabase project exists):
 //   supabase link --project-ref <ref>
-//   supabase secrets set RESEND_API_KEY=YOUR_RESEND_KEY TURNSTILE_SECRET_KEY=YOUR_TURNSTILE_SECRET RESEND_FROM_EMAIL=YOUR_FROM_EMAIL
+//   supabase secrets set BREVO_API_KEY=YOUR_BREVO_KEY BREVO_SENDER_EMAIL=YOUR_VERIFIED_SENDER TURNSTILE_SECRET_KEY=YOUR_TURNSTILE_SECRET
 //   supabase functions deploy submit-inquiry
 //
 // Secrets — never put these in the frontend, in Git, or in Netlify env:
-//   RESEND_API_KEY, TURNSTILE_SECRET_KEY
+//   BREVO_API_KEY, BREVO_SENDER_EMAIL, RESEND_API_KEY (fallback),
+//   TURNSTILE_SECRET_KEY
 //   (SUPABASE_SERVICE_ROLE_KEY is auto-provisioned by Supabase — the CLI
 //   refuses to set any SUPABASE_* secret, so don't include it.)
 // Public values (frontend .env.local):
 //   VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, VITE_TURNSTILE_SITE_KEY
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4'
+import { sendEmail } from '../_shared/email.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -47,6 +51,10 @@ Deno.serve(async (req) => {
   } catch {
     return json({ error: 'Invalid JSON' }, 400)
   }
+
+  // Honeypot: humans never fill the hidden `website` field. Drop bot
+  // submissions silently — pretend success, create nothing.
+  if (String(input.website ?? input.honeypot ?? '').trim()) return json({ ok: true })
 
   const fullName = String(input.full_name ?? '').trim()
   const email = String(input.email ?? '').trim().toLowerCase()
@@ -129,50 +137,19 @@ Deno.serve(async (req) => {
     return json({ error: 'Could not send your request. Please try again.', detail: insertError.message, code: insertError.code }, 500)
   }
 
-  // 4. Resend confirmation email to the client
-  // Debug fields returned for now (email_sent / resend_status / resend_error)
-  // so a failed send is visible in the response instead of only in logs.
-  let emailSent = false
-  let resendStatus: number | null = null
-  let resendError: string | null = null
-  const resendKey = Deno.env.get('RESEND_API_KEY')
-  const fromEmail = Deno.env.get('RESEND_FROM_EMAIL') ?? 'PUP Unisan <noreply@pup-unisan.edu.ph>'
-  if (resendKey) {
-    try {
-      const resend = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          from: fromEmail,
-          to: [email],
-          subject: `We received your ${category} request — PUP Unisan`,
-          html: `
-            <p>Hi ${fullName},</p>
-            <p>Thank you — we received your <strong>${category}</strong> request to the Polytechnic University of the Philippines – Unisan Campus.</p>
-            <p>We will email you the status of your request. Please check your spam folder if you don’t see our reply.</p>
-            <p>— PUP Unisan Campus<br><a href="mailto:unisan@pup.edu.ph">unisan@pup.edu.ph</a></p>
-          `,
-        }),
-      })
-      resendStatus = resend.status
-      if (!resend.ok) {
-        // The request is saved; only the email failed. Log it, don't fail
-        // the whole submission — staff can still reply from the dashboard.
-        resendError = (await resend.text()).slice(0, 300)
-        console.error('resend failed', resendError)
-      } else {
-        emailSent = true
-      }
-    } catch (e) {
-      // Network failure talking to Resend — the request is already saved,
-      // so don't fail the whole submission.
-      resendError = String(e).slice(0, 300)
-      console.error('resend threw', e)
-    }
-  } else {
-    resendError = 'RESEND_API_KEY not set'
-    console.warn('RESEND_API_KEY not set — confirmation email skipped')
-  }
+  // 4. Confirmation email to the client (Brevo first, Resend fallback).
+  // The request is saved; only the email can fail here, and that must
+  // not fail the submission — staff can still reply from the dashboard.
+  await sendEmail({
+    to: email,
+    subject: `We received your ${category} request — PUP Unisan`,
+    html: `
+      <p>Hi ${fullName},</p>
+      <p>Thank you — we received your <strong>${category}</strong> request to the Polytechnic University of the Philippines – Unisan Campus.</p>
+      <p>We will email you the status of your request. Please check your spam folder if you don’t see our reply.</p>
+      <p>— PUP Unisan Campus<br><a href="mailto:unisan@pup.edu.ph">unisan@pup.edu.ph</a></p>
+    `,
+  })
 
-  return json({ ok: true, email_sent: emailSent, resend_status: resendStatus, resend_error: resendError })
+  return json({ ok: true })
 })

@@ -144,7 +144,7 @@ export default function Reactions({
           onMouseLeave={onHoverEnd}
         >
           {pickerOpen ? (
-            <div className="absolute bottom-full left-0 z-20 mb-2 flex gap-1 rounded-full border border-gray-300 bg-white p-1.5 shadow-lg">
+            <div className="absolute bottom-full left-0 z-20 mb-2 flex gap-1 rounded-full border border-line bg-surface p-1.5 shadow-lg">
               {REACTION_TYPES.map((r) => (
                 <button
                   key={r.type}
@@ -153,7 +153,7 @@ export default function Reactions({
                   title={r.label}
                   aria-label={r.label}
                   className={`rounded-full px-1.5 py-0.5 text-2xl transition-transform hover:scale-125 ${
-                    mine === r.type ? 'bg-[#f6f4f2] ring-2 ring-[#6e1124]' : ''
+                    mine === r.type ? 'bg-paper ring-2 ring-maroon-700' : ''
                   }`}
                 >
                   {r.emoji}
@@ -169,19 +169,19 @@ export default function Reactions({
             onTouchMove={onTouchEnd}
             onContextMenu={(e) => e.preventDefault()}
             className={`touch-none select-none rounded-full border px-3 py-1.5 text-sm font-semibold ${
-              mine ? 'border-[#6e1124] bg-[#6e1124] text-white' : 'border-gray-300 bg-white text-black'
+              mine ? 'border-maroon-700 bg-maroon-700 text-white' : 'border-line bg-surface text-ink'
             }`}
           >
             {mine ? `${myEmoji} ${REACTION_TYPES.find((r) => r.type === mine)?.label}` : '👍 Like'}
           </button>
         </div>
         {total() > 0 ? (
-          <span className="text-sm text-black/70">
+          <span className="text-sm text-muted">
             {top.map((c) => `${REACTION_TYPES.find((r) => r.type === c.reaction_type)?.emoji} ${c.count}`).join(' · ')}{' '}
             ({total()} total)
           </span>
         ) : (
-          <span className="text-sm text-black/70">Be the first to react.</span>
+          <span className="text-sm text-muted">Be the first to react.</span>
         )}
       </div>
       {notice ? <p className="mt-2 text-sm text-red-800">{notice}</p> : null}

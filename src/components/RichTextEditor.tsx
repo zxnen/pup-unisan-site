@@ -22,7 +22,8 @@ export default function RichTextEditor({
     content: value,
     editorProps: {
       attributes: {
-        class: 'min-h-64 rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-black focus:outline-none',
+        class:
+          'min-h-64 rounded-xl border border-line bg-surface px-4 py-3 text-ink shadow-sm focus:border-gold-500 focus:outline-none focus:ring-2 focus:ring-gold-500/50',
       },
     },
     onUpdate: ({ editor }) => onChange(editor.getHTML()),
@@ -51,11 +52,11 @@ export default function RichTextEditor({
   }
 
   const btn = (active: boolean) =>
-    `rounded border px-2 py-1 text-sm ${active ? 'border-[#6e1124] bg-[#6e1124] text-white' : 'border-gray-300 bg-white text-black'}`
+    `rounded-lg border px-2.5 py-1.5 text-sm font-medium transition focus:outline-none focus:ring-2 focus:ring-gold-500/60 ${active ? 'border-maroon-700 bg-maroon-700 text-white' : 'border-line bg-surface text-ink hover:border-gold-500'}`
 
   return (
     <div>
-      <div className="mb-2 flex flex-wrap gap-1">
+      <div className="mb-2 flex flex-wrap gap-1.5 rounded-xl border border-line bg-paper/60 p-2 dark:bg-black/20">
         <button type="button" onClick={() => editor.chain().focus().toggleBold().run()} className={btn(editor.isActive('bold'))}>
           <strong>B</strong>
         </button>
@@ -102,7 +103,7 @@ export default function RichTextEditor({
         </button>
       </div>
       <EditorContent editor={editor} />
-      <p className="text-sm text-black/70">
+      <p className={`mt-2 text-sm ${length > BODY_MAX ? 'font-semibold text-red-700 dark:text-red-300' : 'text-muted'}`}>
         {length} / {BODY_MAX} characters
         {length > BODY_MAX ? ' — over the limit, shorten the article before saving.' : ''}
       </p>

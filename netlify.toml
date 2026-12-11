@@ -1,0 +1,29 @@
+# PUP Unisan Website — Netlify (production prep, Dec 11 2026)
+# Deploy is MANUAL and happens only after the check step with Ian:
+# preview first, fix anything it shows, then one production deploy.
+# Do not enable auto-deploy on every push during development
+# (Netlify credits — see system structure §13c).
+
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "20"
+
+# SPA fallback: every route serves index.html so React Router can
+# handle /programs, /dashboard/settings, etc. on refresh/deep link.
+# public/_redirects carries the same rule as belt-and-braces.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# Environment variables to set in Netlify (Site settings → Env vars).
+# PUBLIC values only — these ship to the browser:
+#   VITE_SUPABASE_URL          https://<project-ref>.supabase.co
+#   VITE_SUPABASE_ANON_KEY     publishable/anon key (never service-role)
+#   VITE_TURNSTILE_SITE_KEY    Cloudflare Turnstile site key (public)
+# NEVER put in Netlify env: SUPABASE_SERVICE_ROLE_KEY, database
+# password, RESEND_API_KEY, TURNSTILE_SECRET_KEY, Google OAuth secret.
+# Those live only in Supabase Edge Function secrets.

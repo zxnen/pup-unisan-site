@@ -1,3 +1,4 @@
+import { logActivity } from './activity'
 import { supabase } from './supabase'
 import type { Article, Inquiry, InquiryStatus, StaffProfile } from './types'
 
@@ -46,10 +47,49 @@ export async function fetchProfiles(): Promise<StaffProfile[]> {
   return data as StaffProfile[]
 }
 
+/** Create the profiles row for an Auth user the admin already made in
+ *  Supabase → Authentication (Step 10: no SQL Editor step anymore;
+ *  needs the admin insert policy in migration 008). */
+export async function createProfile(fields: {
+  id: string
+  email: string
+  role: StaffProfile['role']
+  display_name: string
+}): Promise<Result> {
+  if (!supabase) return { ok: false, message: 'Supabase is not connected.' }
+  const { error } = await supabase.from('profiles').insert({
+    id: fields.id.trim(),
+    email: fields.email.trim().toLowerCase(),
+    role: fields.role,
+    display_name: fields.display_name.trim() || null,
+    must_onboard: true,
+  })
+  if (error) return { ok: false, message: error.message }
+  logActivity('account.create', 'profile', fields.id.trim(), {
+    summary: `Created ${fields.role} account for ${fields.email.trim().toLowerCase()}`,
+    email: fields.email.trim().toLowerCase(),
+    role: fields.role,
+  })
+  return { ok: true }
+}
+
 export async function updateProfileRole(id: string, role: StaffProfile['role']): Promise<Result> {
   if (!supabase) return { ok: false, message: 'Supabase is not connected.' }
+  const { data: before } = await supabase
+    .from('profiles')
+    .select('email, role')
+    .eq('id', id)
+    .maybeSingle()
   const { error } = await supabase.from('profiles').update({ role }).eq('id', id)
-  return error ? { ok: false, message: error.message } : { ok: true }
+  if (error) return { ok: false, message: error.message }
+  const prev = before as { email?: string; role?: string } | null
+  logActivity('account.role_change', 'profile', id, {
+    summary: `Changed role of ${prev?.email ?? id}: ${prev?.role ?? '?'} → ${role}`,
+    email: prev?.email ?? null,
+    old_role: prev?.role ?? null,
+    new_role: role,
+  })
+  return { ok: true }
 }
 
 /** Reset trigger: force onboarding so the user sets their own new
@@ -58,13 +98,29 @@ export async function updateProfileRole(id: string, role: StaffProfile['role']):
 export async function triggerPasswordReset(id: string): Promise<Result> {
   if (!supabase) return { ok: false, message: 'Supabase is not connected.' }
   const { error } = await supabase.from('profiles').update({ must_onboard: true }).eq('id', id)
-  return error ? { ok: false, message: error.message } : { ok: true }
+  if (error) return { ok: false, message: error.message }
+  logActivity('account.reset_trigger', 'profile', id, {
+    summary: 'Triggered a password reset (forced onboarding on next login)',
+  })
+  return { ok: true }
 }
 
 export async function deleteProfile(id: string): Promise<Result> {
   if (!supabase) return { ok: false, message: 'Supabase is not connected.' }
+  const { data: before } = await supabase
+    .from('profiles')
+    .select('email, role')
+    .eq('id', id)
+    .maybeSingle()
   const { error } = await supabase.from('profiles').delete().eq('id', id)
-  return error ? { ok: false, message: error.message } : { ok: true }
+  if (error) return { ok: false, message: error.message }
+  const prev = before as { email?: string; role?: string } | null
+  logActivity('account.delete', 'profile', id, {
+    summary: `Deleted profile for ${prev?.email ?? id} (${prev?.role ?? 'unknown role'})`,
+    email: prev?.email ?? null,
+    role: prev?.role ?? null,
+  })
+  return { ok: true }
 }
 
 // ---------- All rows (admin views, including unpublished/hidden) ----------
@@ -112,16 +168,33 @@ export async function saveProgram(
     display_order: fields.display_order,
     is_published: fields.is_published,
   }
-  const { error } = id
-    ? await supabase.from('programs').update(row).eq('id', id)
-    : await supabase.from('programs').insert(row)
-  return error ? { ok: false, message: error.message } : { ok: true }
+  const { data, error } = id
+    ? await supabase.from('programs').update(row).eq('id', id).select('id').single()
+    : await supabase.from('programs').insert(row).select('id').single()
+  if (error) return { ok: false, message: error.message }
+  logActivity(id ? 'program.update' : 'program.create', 'program', (data as { id: string }).id, {
+    summary: `${id ? 'Updated' : 'Created'} program ${row.code} — ${row.title}${row.is_published ? ' (published)' : ' (unpublished)'}`,
+    ...row,
+  })
+  return { ok: true }
 }
 
 export async function deleteProgram(id: string): Promise<Result> {
   if (!supabase) return { ok: false, message: 'Supabase is not connected.' }
+  const { data: before } = await supabase
+    .from('programs')
+    .select('code, title')
+    .eq('id', id)
+    .maybeSingle()
   const { error } = await supabase.from('programs').delete().eq('id', id)
-  return error ? { ok: false, message: error.message } : { ok: true }
+  if (error) return { ok: false, message: error.message }
+  const prev = before as { code?: string; title?: string } | null
+  logActivity('program.delete', 'program', id, {
+    summary: `Deleted program ${prev?.code ?? id} — ${prev?.title ?? ''}`.trim(),
+    code: prev?.code ?? null,
+    title: prev?.title ?? null,
+  })
+  return { ok: true }
 }
 
 // ---------- Announcements ----------
@@ -136,23 +209,72 @@ export async function saveAnnouncement(
     is_published: fields.is_published,
     published_at: fields.is_published ? new Date().toISOString() : null,
   }
-  const { error } = id
-    ? await supabase.from('announcements').update(row).eq('id', id)
-    : await supabase.from('announcements').insert(row)
-  return error ? { ok: false, message: error.message } : { ok: true }
+  let wasPublished: boolean | null = null
+  if (id) {
+    const { data: before } = await supabase
+      .from('announcements')
+      .select('is_published')
+      .eq('id', id)
+      .maybeSingle()
+    wasPublished = (before as { is_published?: boolean } | null)?.is_published ?? null
+  }
+  const { data, error } = id
+    ? await supabase.from('announcements').update(row).eq('id', id).select('id').single()
+    : await supabase.from('announcements').insert(row).select('id').single()
+  if (error) return { ok: false, message: error.message }
+  logActivity(
+    !id
+      ? 'announcement.create'
+      : wasPublished === false && row.is_published
+        ? 'announcement.publish'
+        : wasPublished === true && !row.is_published
+          ? 'announcement.unpublish'
+          : 'announcement.update',
+    'announcement',
+    (data as { id: string }).id,
+    {
+      summary: `${id ? 'Updated' : 'Created'} announcement “${row.title}” (${row.is_published ? 'published' : 'unpublished'})`,
+      title: row.title,
+      is_published: row.is_published,
+    },
+  )
+  return { ok: true }
 }
 
 export async function deleteAnnouncement(id: string): Promise<Result> {
   if (!supabase) return { ok: false, message: 'Supabase is not connected.' }
+  const { data: before } = await supabase
+    .from('announcements')
+    .select('title')
+    .eq('id', id)
+    .maybeSingle()
   const { error } = await supabase.from('announcements').delete().eq('id', id)
-  return error ? { ok: false, message: error.message } : { ok: true }
+  if (error) return { ok: false, message: error.message }
+  const title = (before as { title?: string } | null)?.title
+  logActivity('announcement.delete', 'announcement', id, {
+    summary: `Deleted announcement “${title ?? id}”`,
+    title: title ?? null,
+  })
+  return { ok: true }
 }
 
 // ---------- Faculty (admin) ----------
 export async function setFacultyVisible(id: string, visible: boolean): Promise<Result> {
   if (!supabase) return { ok: false, message: 'Supabase is not connected.' }
+  const { data: before } = await supabase
+    .from('faculty')
+    .select('name')
+    .eq('id', id)
+    .maybeSingle()
   const { error } = await supabase.from('faculty').update({ is_visible: visible }).eq('id', id)
-  return error ? { ok: false, message: error.message } : { ok: true }
+  if (error) return { ok: false, message: error.message }
+  const name = (before as { name?: string } | null)?.name
+  logActivity(visible ? 'faculty.show' : 'faculty.hide', 'faculty', id, {
+    summary: `${visible ? 'Showed' : 'Hid'} faculty profile ${name ?? id} on the public page`,
+    name: name ?? null,
+    is_visible: visible,
+  })
+  return { ok: true }
 }
 
 // ---------- Articles (admin, Option B) ----------
@@ -179,8 +301,20 @@ export async function fetchInquiries(): Promise<Inquiry[]> {
 
 export async function setInquiryStatus(id: string, status: InquiryStatus): Promise<Result> {
   if (!supabase) return { ok: false, message: 'Supabase is not connected.' }
+  const { data: before } = await supabase
+    .from('inquiries')
+    .select('full_name, email, category, status')
+    .eq('id', id)
+    .maybeSingle()
   const { error } = await supabase.from('inquiries').update({ status }).eq('id', id)
-  return error ? { ok: false, message: error.message } : { ok: true }
+  if (error) return { ok: false, message: error.message }
+  const prev = before as { full_name?: string; category?: string; status?: string } | null
+  logActivity('inquiry.status_change', 'inquiry', id, {
+    summary: `Request from ${prev?.full_name ?? id} (${prev?.category ?? ''}): ${prev?.status ?? '?'} → ${status}`,
+    old_status: prev?.status ?? null,
+    new_status: status,
+  })
+  return { ok: true }
 }
 
 /** Reply to a request. Tries the respond-inquiry Edge Function first
@@ -197,22 +331,40 @@ export async function respondToInquiry(
       body: { inquiry_id: id, response },
     })
     if (!error && data && (data as { ok?: boolean }).ok) {
-      return { ok: true, emailSent: !!(data as { email_sent?: boolean }).email_sent }
+      const emailSent = !!(data as { email_sent?: boolean }).email_sent
+      logActivity('inquiry.reply', 'inquiry', id, {
+        summary: `Replied to a request (status → replied, email ${emailSent ? 'sent' : 'not sent'})`,
+        email_sent: emailSent,
+      })
+      return { ok: true, emailSent }
     }
     // Function missing / unreachable → direct save (no email).
     if (error && !String(error.message ?? '').includes('not found')) {
       // A real function error (e.g. not staff) — surface it.
       if ((error as { context?: { status?: number } }).context?.status === 403) {
-        return { ok: false, emailSent: false, message: 'Only staff can reply to requests.' }
+        // Surface the function's exact reason (no profile vs role not
+        // staff) instead of a generic message — see Check 5 notes.
+        let message = 'Only staff can reply to requests.'
+        try {
+          const ctx = (error as { context?: Response }).context
+          const body = ctx ? await ctx.clone().json() : null
+          if (body && typeof body.error === 'string') message = body.error
+        } catch {
+          // keep the generic message
+        }
+        return { ok: false, emailSent: false, message }
       }
     }
     const { error: updateError } = await supabase
       .from('inquiries')
       .update({ response, status: 'replied' })
       .eq('id', id)
-    return updateError
-      ? { ok: false, emailSent: false, message: updateError.message }
-      : { ok: true, emailSent: false }
+    if (updateError) return { ok: false, emailSent: false, message: updateError.message }
+    logActivity('inquiry.reply', 'inquiry', id, {
+      summary: 'Replied to a request (saved directly, no email — Edge Function unavailable)',
+      email_sent: false,
+    })
+    return { ok: true, emailSent: false }
   } catch (e) {
     return { ok: false, emailSent: false, message: e instanceof Error ? e.message : 'Could not send your reply.' }
   }

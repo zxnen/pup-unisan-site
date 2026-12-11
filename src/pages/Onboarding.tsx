@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import SuccessModal from '../components/SuccessModal'
-import { useAuth } from '../lib/auth'
+import { GOOGLE_AUTH_ENABLED, useAuth } from '../lib/auth'
 import { supabase } from '../lib/supabase'
 
 /** First-login / post-reset onboarding, forced by RequireAuth while
@@ -17,7 +17,8 @@ import { supabase } from '../lib/supabase'
  *
  *  Onboarding also sets:
  *    - real email (a verification email goes to the new address)
- *    - link Google account (optional, needs Google enabled in Supabase)
+ *    - link Google account (optional; hidden while GOOGLE_AUTH_ENABLED
+ *      is false — onboarding completes with email + password only)
  *    - confirm display name
  *  The temporary email is temp.<first>.<last>.<code>@pup-unisan.temp and
  *  is never a real mailbox — it is discarded once the real email is set. */
@@ -208,17 +209,21 @@ export default function Onboarding() {
         />
       ) : null}
 
-      <button
-        type="button"
-        onClick={onLinkGoogle}
-        className="mt-3 w-full rounded-lg border border-gray-300 bg-white px-5 py-3 font-semibold text-black"
-      >
-        Link Google account
-      </button>
-      <p className="text-sm text-black/70">
-        Linking Google needs it enabled in Supabase → Authentication → Providers → Google. You
-        can finish setup now and link Google later from the dashboard.
-      </p>
+      {GOOGLE_AUTH_ENABLED ? (
+        <>
+          <button
+            type="button"
+            onClick={onLinkGoogle}
+            className="mt-3 w-full rounded-lg border border-gray-300 bg-white px-5 py-3 font-semibold text-black"
+          >
+            Link Google account
+          </button>
+          <p className="text-sm text-black/70">
+            Linking Google needs it enabled in Supabase → Authentication → Providers → Google. You
+            can finish setup now and link Google later from the dashboard.
+          </p>
+        </>
+      ) : null}
     </div>
   )
 }

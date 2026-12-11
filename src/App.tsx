@@ -11,6 +11,7 @@ import Articles from './pages/Articles'
 import Contact from './pages/Contact'
 import Dashboard from './pages/Dashboard'
 import Faculty from './pages/Faculty'
+import FacultyProfile from './pages/FacultyProfile'
 import Home from './pages/Home'
 import Login from './pages/Login'
 import ManageAccounts from './pages/ManageAccounts'
@@ -18,18 +19,23 @@ import ManageAnnouncements from './pages/ManageAnnouncements'
 import ManageFaculty from './pages/ManageFaculty'
 import ManageInquiries from './pages/ManageInquiries'
 import ManagePrograms from './pages/ManagePrograms'
+import LogReview from './pages/LogReview'
 import ModerateComments from './pages/ModerateComments'
+import SiteSettingsPage from './pages/SiteSettings'
 import MyArticles from './pages/MyArticles'
 import MyProfile from './pages/MyProfile'
 import NotFound from './pages/NotFound'
 import Onboarding from './pages/Onboarding'
 import Privacy from './pages/Privacy'
 import Programs from './pages/Programs'
+import ProgramDetail from './pages/ProgramDetail'
 import Students from './pages/Students'
 import { ThemeProvider } from './theme/ThemeContext'
+import { AppearanceProvider } from './lib/appearance'
 
 export default function App() {
   return (
+    <AppearanceProvider>
     <ThemeProvider>
       <AuthProvider>
         <BrowserRouter>
@@ -37,10 +43,12 @@ export default function App() {
             <Route element={<Layout />}>
               <Route index element={<Home />} />
               <Route path="programs" element={<Programs />} />
+              <Route path="programs/:id" element={<ProgramDetail />} />
               <Route path="announcements" element={<Announcements />} />
               <Route path="articles" element={<Articles />} />
               <Route path="articles/:id" element={<ArticleDetail />} />
               <Route path="faculty" element={<Faculty />} />
+              <Route path="faculty/:id" element={<FacultyProfile />} />
               <Route path="students" element={<Students />} />
               <Route path="admission" element={<Admission />} />
               <Route path="contact" element={<Contact />} />
@@ -142,11 +150,28 @@ export default function App() {
                   </RequireAuth>
                 }
               />
+              <Route
+                path="dashboard/settings"
+                element={
+                  <RequireAuth roles={['admin']}>
+                    <SiteSettingsPage />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="dashboard/logs"
+                element={
+                  <RequireAuth roles={['admin']}>
+                    <LogReview />
+                  </RequireAuth>
+                }
+              />
               <Route path="*" element={<NotFound />} />
             </Route>
           </Routes>
         </BrowserRouter>
       </AuthProvider>
     </ThemeProvider>
+    </AppearanceProvider>
   )
 }

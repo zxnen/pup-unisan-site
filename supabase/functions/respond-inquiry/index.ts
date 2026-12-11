@@ -4,25 +4,28 @@
 //      manager (via their profiles row — the service-role client
 //      bypasses RLS, so this check must happen here, in the function)
 //   2. Save the response and set status to 'replied'
-//   3. Email the response to the client via Resend
+//   3. Email the response to the client via Brevo (no-domain
+//      workaround) with Resend as fallback — see ../_shared/email.ts
 //
 // Deploy (after the Supabase project exists):
 //   supabase link --project-ref <ref>
-//   supabase secrets set RESEND_API_KEY=YOUR_RESEND_KEY RESEND_FROM_EMAIL=YOUR_FROM_EMAIL
+//   supabase secrets set BREVO_API_KEY=YOUR_BREVO_KEY BREVO_SENDER_EMAIL=YOUR_VERIFIED_SENDER
 //   supabase functions deploy respond-inquiry
 //
 // Secrets — never put these in the frontend, in Git, or in Netlify env:
-//   RESEND_API_KEY
+//   BREVO_API_KEY, BREVO_SENDER_EMAIL, RESEND_API_KEY (fallback)
 //   (SUPABASE_SERVICE_ROLE_KEY is auto-provisioned by Supabase — the CLI
 //   refuses to set any SUPABASE_* secret, so don't include it.)
 //
-// Resend note: the client only receives the email if Resend can send
-// to them — that needs a verified sending domain (pup-unisan.edu.ph)
-// in the Resend account. Until the domain is verified, Resend only
-// delivers to the Resend account owner's own email address. The
-// response is still saved in the dashboard either way.
+// Email note: the campus has no domain, and Resend without a verified
+// domain only delivers to the account owner's own address — so Brevo
+// is primary (free tier, single sender verified by email link, no DNS;
+// a Gmail sender is rewritten to an @brevosend.com From, Reply-To
+// preserved). Resend remains as fallback. The response is saved in
+// the dashboard either way.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4'
+import { sendEmail } from '../_shared/email.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -45,19 +48,64 @@ Deno.serve(async (req) => {
   const supabase = createClient(supabaseUrl, serviceKey)
 
   // 1. Who is calling? The dashboard sends the user's session token.
-  const authHeader = req.headers.get('Authorization') ?? ''
-  const token = authHeader.replace('Bearer ', '').trim()
-  if (!token) return json({ error: 'Please log in first.' }, 401)
+  // Header lookup is case-insensitive in the Fetch API, but be liberal
+  // about the value: "Bearer <token>", extra spaces, or a bare token.
+  const rawAuth = (req.headers.get('authorization') ?? req.headers.get('Authorization') ?? '').trim()
+  const token = rawAuth.replace(/^Bearer\s+/i, '').trim()
+  if (!token) {
+    console.warn('respond-inquiry: no Authorization token on request')
+    return json({ error: 'Please log in first.', code: 'no_token' }, 401)
+  }
   const { data: userData, error: userError } = await supabase.auth.getUser(token)
-  if (userError || !userData.user) return json({ error: 'Please log in first.' }, 401)
-  const { data: profile } = await supabase
+  if (userError || !userData.user) {
+    console.warn('respond-inquiry: token did not resolve to a user', userError?.message)
+    return json(
+      { error: 'Your session could not be verified. Please log out and log in again.', code: 'bad_token' },
+      401,
+    )
+  }
+  const caller = userData.user
+  const { data: profile, error: profileError } = await supabase
     .from('profiles')
-    .select('role')
-    .eq('id', userData.user.id)
+    .select('role, email')
+    .eq('id', caller.id)
     .maybeSingle()
+  if (profileError) {
+    console.error('respond-inquiry: profile lookup failed', {
+      user_id: caller.id,
+      email: caller.email,
+      error: profileError.message,
+    })
+    return json({ error: 'Could not verify your staff role. Please try again.', code: 'profile_lookup_failed' }, 500)
+  }
   const role = (profile as { role?: string } | null)?.role
+  // Server-side diagnostic (Supabase → Functions → respond-inquiry →
+  // Logs): exactly who called and what role the function found. This
+  // is what tells a stale deployment / wrong account apart from RLS.
+  console.log('respond-inquiry caller', {
+    user_id: caller.id,
+    email: caller.email,
+    profile_found: Boolean(profile),
+    role: role ?? null,
+  })
+  if (!profile) {
+    return json(
+      {
+        error: `No staff profile exists for ${caller.email ?? 'this account'}. Ask the admin to create your profile row (Manage accounts), then try again.`,
+        code: 'no_profile',
+      },
+      403,
+    )
+  }
   if (role !== 'admin' && role !== 'lead_manager' && role !== 'manager') {
-    return json({ error: 'Only staff can reply to requests.' }, 403)
+    return json(
+      {
+        error: `Only staff can reply to requests. Your account role is "${role}".`,
+        code: 'role_not_staff',
+        role,
+      },
+      403,
+    )
   }
 
   let input: Record<string, unknown>
@@ -89,41 +137,18 @@ Deno.serve(async (req) => {
     return json({ error: 'Could not save your response. Please try again.' }, 500)
   }
 
-  // 3. Email the response to the client via Resend.
-  const resendKey = Deno.env.get('RESEND_API_KEY')
-  const fromEmail = Deno.env.get('RESEND_FROM_EMAIL') ?? 'PUP Unisan <noreply@pup-unisan.edu.ph>'
-  if (!resendKey) {
-    console.warn('RESEND_API_KEY not set — response saved, email skipped')
-    return json({ ok: true, email_sent: false })
-  }
-  let resend
-  try {
-    resend = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        from: fromEmail,
-        to: [(inquiry as { email: string }).email],
-        subject: `Reply to your ${inquiry.category} request — PUP Unisan`,
-        html: `
-          <p>Hi ${(inquiry as { full_name: string }).full_name},</p>
-          <p>Here is our reply to your <strong>${(inquiry as { category: string }).category}</strong> request to the Polytechnic University of the Philippines – Unisan Campus.</p>
-          <blockquote>${response.replace(/</g, '&lt;')}</blockquote>
-          <p>If you need anything else, just reply to this email or send a new request on our website.</p>
-          <p>— PUP Unisan Campus<br><a href="mailto:unisan@pup.edu.ph">unisan@pup.edu.ph</a></p>
-        `,
-      }),
-    })
-  } catch (e) {
-    // Network failure talking to Resend — the response is already saved.
-    console.error('resend threw', e)
-    return json({ ok: true, email_sent: false })
-  }
-  if (!resend.ok) {
-    // The response is saved; only the email failed. Staff can see the
-    // saved response in the dashboard and resend it another way.
-    console.error('resend failed', await resend.text())
-    return json({ ok: true, email_sent: false })
-  }
-  return json({ ok: true, email_sent: true })
+  // 3. Email the response to the client (Brevo first, Resend fallback).
+  // The response is saved either way; email failure is reported, not fatal.
+  const result = await sendEmail({
+    to: (inquiry as { email: string }).email,
+    subject: `Reply to your ${inquiry.category} request — PUP Unisan`,
+    html: `
+      <p>Hi ${(inquiry as { full_name: string }).full_name},</p>
+      <p>Here is our reply to your <strong>${(inquiry as { category: string }).category}</strong> request to the Polytechnic University of the Philippines – Unisan Campus.</p>
+      <blockquote>${response.replace(/</g, '&lt;')}</blockquote>
+      <p>If you need anything else, just reply to this email or send a new request on our website.</p>
+      <p>— PUP Unisan Campus<br><a href="mailto:unisan@pup.edu.ph">unisan@pup.edu.ph</a></p>
+    `,
+  })
+  return json({ ok: true, email_sent: result.sent, email_provider: result.provider })
 })

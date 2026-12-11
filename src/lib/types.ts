@@ -22,6 +22,7 @@ export type Announcement = {
 
 export type Faculty = {
   id: string
+  auth_user_id?: string | null
   name: string
   position: string
   department: string
@@ -46,6 +47,9 @@ export type Article = {
   updated_at: string
   author_name?: string | null
   author_position?: string | null
+  author_department?: string | null
+  author_photo_url?: string | null
+  author_faculty_id?: string | null
 }
 
 export type InquiryStatus = 'new' | 'in_progress' | 'replied' | 'closed' | 'duplicate' | 'spam'
@@ -108,4 +112,34 @@ export const DEFAULT_SETTINGS: SiteSettings = {
   body_font: 'system-ui, sans-serif',
   site_name: 'Polytechnic University of the Philippines',
   motto: 'Tanglaw ng Bayan',
+}
+
+export type MediaAsset = {
+  id: string
+  kind: 'logo' | 'banner'
+  url: string
+  storage_path: string
+  uploaded_by?: string | null
+  created_at: string
+}
+
+export type ActivityLog = {
+  id: string
+  actor_id?: string | null
+  actor_email?: string | null
+  actor_role?: string | null
+  action: string
+  target_type: string
+  target_id?: string | null
+  detail: Record<string, unknown>
+  created_at: string
+}
+
+export type LogBackup = {
+  id: string
+  created_at: string
+  row_count: number
+  oldest_at?: string | null
+  newest_at?: string | null
+  note?: string | null
 }

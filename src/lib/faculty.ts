@@ -1,3 +1,4 @@
+import { logActivity } from './activity'
 import { supabase } from './supabase'
 import type { Faculty } from './types'
 
@@ -99,6 +100,11 @@ export async function saveOwnFaculty(
       const { error } = await supabase.from('faculty').insert(row)
       if (error) return { ok: false, message: error.message }
     }
+    logActivity(existing ? 'faculty.profile_update' : 'faculty.profile_create', 'faculty', existing?.id ?? userId, {
+      summary: `${existing ? 'Updated' : 'Created'} own faculty profile (${row.name})${row.is_visible ? ' — public' : ' — not yet public'}`,
+      name: row.name,
+      is_visible: row.is_visible,
+    })
     return { ok: true, isPublic: row.is_visible }
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : 'Could not save your profile.' }

@@ -1,7 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Navigate } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
+import { logActivity } from '../lib/activity'
 import {
+  createProfile,
   DEFAULT_PASSWORD,
   deleteProfile,
   fetchProfiles,
@@ -29,6 +31,10 @@ export default function ManageAccounts() {
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
   const [generated, setGenerated] = useState<{ email: string; password: string } | null>(null)
+  const [newUid, setNewUid] = useState('')
+  const [newEmail, setNewEmail] = useState('')
+  const [newName, setNewName] = useState('')
+  const [newRole, setNewRole] = useState<StaffProfile['role']>('faculty')
   const [resetting, setResetting] = useState<StaffProfile | null>(null)
 
   async function reload() {
@@ -59,7 +65,38 @@ export default function ManageAccounts() {
       return
     }
     setError('')
-    setGenerated({ email: makeTempEmail(firstName, lastName), password: makeTempPassword() })
+    const email = makeTempEmail(firstName, lastName)
+    setGenerated({ email, password: makeTempPassword() })
+    setNewEmail(email)
+    setNewName(`${firstName.trim()} ${lastName.trim()}`)
+    // Log the generation (email only — never the temp password).
+    logActivity('account.temp_generated', 'profile', null, {
+      summary: `Generated temp account credentials for ${email}`,
+      email,
+    })
+  }
+
+  async function onCreateProfile(e: FormEvent) {
+    e.preventDefault()
+    if (!newUid.trim() || !newEmail.trim()) {
+      setNotice('Paste the new user’s UID and email first.')
+      return
+    }
+    const result = await createProfile({
+      id: newUid,
+      email: newEmail,
+      role: newRole,
+      display_name: newName,
+    })
+    setNotice(
+      result.ok
+        ? `Account ready for ${newEmail.trim().toLowerCase()} (${newRole}). They will be forced through onboarding on first login.`
+        : result.message ?? 'Could not create the account profile.',
+    )
+    if (result.ok) {
+      setNewUid('')
+      await reload()
+    }
   }
 
   async function onRoleChange(p: StaffProfile, role: StaffProfile['role']) {
@@ -96,12 +133,9 @@ export default function ManageAccounts() {
       <p className="text-black">
         Accounts are created in Supabase → Authentication. Generate a temp email and password
         below, create the user there with them, then copy the new user's id (Authentication →
-        Users → click the user → User UID) and add the profiles row in the SQL Editor:
+        Users → click the user → User UID) and finish the account with the form under the
+        generator — no SQL Editor step needed (migration 008).
       </p>
-      <pre className="mt-2 overflow-x-auto rounded-lg bg-white/65 p-3 text-sm text-black">
-        {`insert into public.profiles (id, email, role, display_name, must_onboard)
-values ('<user id>', '<email>', 'faculty', '<name>', true);`}
-      </pre>
 
       <form onSubmit={onGenerate} className="mt-4 rounded-xl border border-gray-300 bg-white/65 p-4">
         <h2 className="text-xl">Generate a temp account</h2>
@@ -131,6 +165,39 @@ values ('<user id>', '<email>', 'faculty', '<name>', true);`}
             </p>
           </div>
         ) : null}
+      </form>
+
+      <form onSubmit={onCreateProfile} className="mt-4 rounded-xl border border-gray-300 bg-white/65 p-4">
+        <h2 className="text-xl">Finish creating the account</h2>
+        <p className="text-black">
+          After creating the Auth user in Supabase, paste their User UID here to give them a
+          role and dashboard access.
+        </p>
+        <label htmlFor="new-uid" className="mt-2 block font-semibold">
+          User UID (from Supabase → Authentication)
+        </label>
+        <input id="new-uid" value={newUid} onChange={(e) => setNewUid(e.target.value)} className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-black" />
+        <label htmlFor="new-email" className="mt-2 block font-semibold">
+          Email (the temp email you created them with)
+        </label>
+        <input id="new-email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-black" />
+        <label htmlFor="new-name" className="mt-2 block font-semibold">
+          Display name
+        </label>
+        <input id="new-name" value={newName} onChange={(e) => setNewName(e.target.value)} className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-black" />
+        <label htmlFor="new-role" className="mt-2 block font-semibold">
+          Role
+        </label>
+        <select id="new-role" value={newRole} onChange={(e) => setNewRole(e.target.value as StaffProfile['role'])} className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-black">
+          {ROLES.map((r) => (
+            <option key={r} value={r}>
+              {r}
+            </option>
+          ))}
+        </select>
+        <button type="submit" className="mt-3 rounded-lg bg-[#6e1124] px-5 py-3 font-semibold text-white">
+          Create account profile
+        </button>
       </form>
 
       {notice ? <p className="mt-3 text-sm text-black">{notice}</p> : null}

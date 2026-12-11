@@ -1,5 +1,7 @@
 import { useCallback, useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { submitInquiry, type InquiryCategory } from '../lib/inquiries'
+import Honeypot from './Honeypot'
 import Turnstile, { TURNSTILE_CONFIGURED } from './Turnstile'
 
 const CATEGORIES: InquiryCategory[] = ['Admission', 'Enrollment', 'General']
@@ -16,21 +18,31 @@ const PROGRAMS = [
 ]
 
 export default function RequestForm({ defaultCategory }: { defaultCategory: InquiryCategory }) {
+  const [searchParams] = useSearchParams()
+  const programParam = (searchParams.get('program') ?? '').trim().toUpperCase()
+  const preselectedProgram =
+    PROGRAMS.find((p) => p.toUpperCase().startsWith(`${programParam} `)) ?? ''
   const [category, setCategory] = useState<InquiryCategory>(defaultCategory)
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
-  const [subject, setSubject] = useState('')
+  const [subject, setSubject] = useState(preselectedProgram ? `Inquiry about ${preselectedProgram}` : '')
   const [message, setMessage] = useState('')
-  const [program, setProgram] = useState('')
+  const [program, setProgram] = useState(preselectedProgram)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [sent, setSent] = useState<null | 'live' | 'demo'>(null)
   const [turnstileToken, setTurnstileToken] = useState('')
+  const [website, setWebsite] = useState('')
   const onTurnstileToken = useCallback((token: string) => setTurnstileToken(token), [])
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setError('')
+    // Honeypot filled = bot. Pretend success, create nothing.
+    if (website.trim()) {
+      setSent('live')
+      return
+    }
     if (!fullName.trim() || !email.trim() || !message.trim()) {
       setError('Please fill in your full name, email address, and message.')
       return
@@ -52,6 +64,7 @@ export default function RequestForm({ defaultCategory }: { defaultCategory: Inqu
         subject,
         message,
         program_of_interest: program || undefined,
+        website,
       },
       turnstileToken || undefined,
     )
@@ -82,7 +95,8 @@ export default function RequestForm({ defaultCategory }: { defaultCategory: Inqu
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate>
+    <form onSubmit={onSubmit} noValidate className="relative">
+      <Honeypot id="request-website" value={website} onChange={setWebsite} />
       <label htmlFor="request-category" className="block font-semibold">
         Request type
       </label>

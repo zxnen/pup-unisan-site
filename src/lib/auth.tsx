@@ -2,6 +2,14 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import type { Session, User } from '@supabase/supabase-js'
 import { supabase } from './supabase'
 
+/** Google sign-in is skipped for now (Dec 11, 2026): enabling it needs a
+ *  Google Cloud OAuth client, and Google Cloud requires 2-step
+ *  verification on the account — Ian has no phone for that. Email +
+ *  password is the only login. The Google functions below stay ready;
+ *  set VITE_GOOGLE_AUTH_ENABLED=true (and enable the Google provider in
+ *  Supabase) to bring the Google UI back. Default: false. */
+export const GOOGLE_AUTH_ENABLED = import.meta.env.VITE_GOOGLE_AUTH_ENABLED === 'true'
+
 export type Role = 'admin' | 'lead_manager' | 'manager' | 'faculty'
 
 export type Profile = {
@@ -19,7 +27,7 @@ type AuthState = {
   profile: Profile | null
   /** True when Supabase is not configured yet — auth pages explain that. */
   configured: boolean
-  signIn: (email: string, password: string) => Promise<{ error?: string }>
+  signIn: (email: string, password: string, captchaToken?: string) => Promise<{ error?: string }>
   signInWithGoogle: () => Promise<{ error?: string }>
   linkGoogle: () => Promise<{ error?: string }>
   signOut: () => Promise<void>
@@ -64,9 +72,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => listener.subscription.unsubscribe()
   }, [])
 
-  async function signIn(email: string, password: string) {
+  async function signIn(email: string, password: string, captchaToken?: string) {
     if (!supabase) return { error: 'Supabase is not connected yet.' }
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
+    // Captcha token is passed only when the Turnstile widget produced
+    // one. Supabase enforces it only when Captcha protection is enabled
+    // in Auth settings; without a site key, login works as before.
+    const { error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+      options: captchaToken ? { captchaToken } : undefined,
+    })
     return error ? { error: error.message } : {}
   }
 

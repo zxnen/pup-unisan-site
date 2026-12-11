@@ -1,3 +1,4 @@
+import { logActivity } from './activity'
 import { supabase } from './supabase'
 import type { Comment } from './types'
 
@@ -68,12 +69,47 @@ export async function submitComment(
   fullName: string,
   email: string,
   body: string,
+  turnstileToken?: string,
+  website = '',
 ): Promise<SubmitCommentResult> {
   if (!supabase) return { ok: false, message: 'Supabase is not connected.' }
   const cleanEmail = email.trim().toLowerCase()
   const cleanBody = body.trim()
   if (cleanBody.length > COMMENT_MAX) {
     return { ok: false, message: `Comments are limited to ${COMMENT_MAX} characters.` }
+  }
+  // Step 10: try the submit-comment Edge Function first — it verifies
+  // Turnstile and enforces the limits server-side. If it is not
+  // deployed yet, fall back to the direct insert below (same limits,
+  // client-side). A 400/409/429 means the function answered — surface
+  // it, never fall back and risk a second insert.
+  try {
+    const { data, error } = await supabase.functions.invoke('submit-comment', {
+      body: {
+        target_type: targetType,
+        target_id: targetId,
+        full_name: fullName.trim(),
+        email: cleanEmail,
+        body: cleanBody,
+        turnstile_token: turnstileToken ?? '',
+        website,
+      },
+    })
+    if (!error && (data as { ok?: boolean } | null)?.ok) return { ok: true }
+    const status = (error as { context?: { status?: number } } | null)?.context?.status
+    if (status === 400 || status === 409 || status === 429) {
+      let message = 'Could not post your comment. Please try again.'
+      try {
+        const ctx = (error as { context?: Response }).context
+        const parsed = ctx ? await ctx.clone().json() : null
+        if (parsed && typeof parsed.error === 'string') message = parsed.error
+      } catch {
+        // keep the generic message
+      }
+      return { ok: false, message }
+    }
+  } catch {
+    // Edge Function unreachable — fall through to direct insert.
   }
   try {
     const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString()
@@ -148,11 +184,18 @@ export async function setCommentStatus(
 ): Promise<{ ok: boolean; message?: string }> {
   if (!supabase) return { ok: false, message: 'Supabase is not connected.' }
   const { error } = await supabase.from('comments').update({ status }).eq('id', commentId)
-  return error ? { ok: false, message: error.message } : { ok: true }
+  if (error) return { ok: false, message: error.message }
+  logActivity(status === 'hidden' ? 'comment.hide' : 'comment.restore', 'comment', commentId, {
+    summary: `${status === 'hidden' ? 'Hid' : 'Restored'} a comment`,
+    status,
+  })
+  return { ok: true }
 }
 
 export async function deleteComment(commentId: string): Promise<{ ok: boolean; message?: string }> {
   if (!supabase) return { ok: false, message: 'Supabase is not connected.' }
   const { error } = await supabase.from('comments').delete().eq('id', commentId)
-  return error ? { ok: false, message: error.message } : { ok: true }
+  if (error) return { ok: false, message: error.message }
+  logActivity('comment.delete', 'comment', commentId, { summary: 'Deleted a comment' })
+  return { ok: true }
 }

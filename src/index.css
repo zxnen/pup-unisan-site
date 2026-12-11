@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+/* Dark mode is class-based: the appearance setting (Light/Dark/System,
+   src/lib/appearance.tsx) toggles .dark on <html>. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* PUP Unisan — default theme (maroon/gold). Admin can change these later
    via site_settings; ThemeContext overrides these CSS variables at runtime. */
 :root {
@@ -17,6 +21,20 @@
   --surface: #ffffff;
   --serif: Georgia, "Iowan Old Style", "Times New Roman", serif;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color-scheme: light;
+}
+
+/* Dark appearance: same maroon/gold identity, deep charcoal-maroon
+   surfaces and light text. --maroon-700/--gold-500 still come from the
+   admin Site appearance settings (inline on <html>), so the admin theme
+   keeps working in both modes. */
+.dark {
+  --ink: #f5eeee;
+  --muted: #d8c9cc;
+  --line: #4d3a40;
+  --paper: #171114;
+  --surface: #241a1e;
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -34,48 +52,128 @@
   --font-sans: var(--sans);
 }
 
-html {
-  scroll-padding-top: 1rem;
-}
+@layer base {
+  html {
+    scroll-padding-top: 1rem;
+  }
 
-body {
-  margin: 0;
-  font-family: var(--sans);
-  font-size: 1.0625rem;
-  line-height: 1.6;
-  color: var(--ink);
-  /* Whole-site background: the campus banner photo, dimmed with a light
-     paper overlay so text stays readable. Fixed on desktop, scrolls on
-     mobile (fixed backgrounds are janky on phones).
-     Overlay was 0.86 (photo almost invisible) — lowered to 0.60 on
-     2026-11-29 after Ian said he couldn't see it. */
-  background-image: linear-gradient(rgba(246, 244, 242, 0.60), rgba(246, 244, 242, 0.60)), url('/banner.jpg');
-  background-size: cover;
-  background-position: center;
-  background-attachment: fixed;
-}
-
-@media (max-width: 768px) {
   body {
-    background-attachment: scroll;
+    margin: 0;
+    font-family: var(--sans);
+    font-size: 1.0625rem;
+    line-height: 1.6;
+    color: var(--ink);
+    /* Whole-site background: the campus banner photo, dimmed with a light
+       paper overlay so text stays readable. Fixed on desktop, scrolls on
+       mobile (fixed backgrounds are janky on phones).
+       Overlay was 0.86 (photo almost invisible) — lowered to 0.60 on
+       2026-11-29 after Ian said he couldn't see it.
+       ThemeContext re-applies this with the chosen banner and the
+       overlay matching the appearance mode. */
+    background-image: linear-gradient(rgba(246, 244, 242, 0.60), rgba(246, 244, 242, 0.60)), url('/banner.jpg');
+    background-size: cover;
+    background-position: center;
+    background-attachment: fixed;
+  }
+
+  .dark body {
+    /* Deep charcoal-maroon overlay over the same banner photo. */
+    background-color: #120c0e;
+    background-image: linear-gradient(rgba(18, 12, 14, 0.86), rgba(18, 12, 14, 0.86)), url('/banner.jpg');
+  }
+
+  @media (max-width: 768px) {
+    body {
+      background-attachment: scroll;
+    }
+  }
+
+  h1, h2, h3 {
+    font-family: var(--serif);
+    line-height: 1.2;
+    color: var(--maroon-700);
+  }
+
+  .dark h1, .dark h2, .dark h3 {
+    color: var(--gold-300);
+  }
+
+  /* Hero title on Home: must stay white on the dark photo. The h1 rule
+     above was overriding its white class, so it showed maroon/red and was
+     unreadable — fixed 2026-11-29. */
+  #site-title {
+    color: #ffffff;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--gold-500);
+    outline-offset: 2px;
+    border-radius: 2px;
   }
 }
 
-h1, h2, h3 {
-  font-family: var(--serif);
-  line-height: 1.2;
-  color: var(--maroon-700);
+/* ---- Dark-mode overrides for the site's existing utility patterns ----
+   Pages were built light-only with bg-white/* cards, text-black and
+   maroon accents. These unlayered rules (which beat Tailwind's layered
+   utilities) remap those patterns in .dark so every page — public,
+   dashboard, admin — stays readable without rewriting each component.
+   Maroon header/footer/sidebar and gold buttons keep their colors. */
+
+.dark .text-black { color: #f5eeee; }
+.dark .text-black\/70 { color: rgba(245, 238, 238, 0.72); }
+.dark .text-black\/80 { color: rgba(245, 238, 238, 0.85); }
+.dark .text-gray-700 { color: #e3d5d8; }
+/* Maroon text/links/numbers become gold on dark surfaces. */
+.dark .text-\[\#6e1124\] { color: var(--gold-300); }
+.dark .hover\:text-\[\#6e1124\]:hover { color: var(--gold-300); }
+.dark [class*="[&_a]"] a { color: var(--gold-300); }
+.dark .text-red-800, .dark .text-red-900 { color: #fca5a5; }
+.dark .text-green-700, .dark .text-green-900 { color: #86efac; }
+.dark .text-blue-900 { color: #93c5fd; }
+
+.dark .bg-white { background-color: #241a1e; }
+.dark .bg-white\/65 { background-color: rgba(22, 15, 18, 0.82); }
+.dark .bg-white\/70 { background-color: rgba(26, 18, 21, 0.85); }
+.dark .bg-white\/80 { background-color: rgba(26, 18, 21, 0.88); }
+.dark .bg-white\/85 { background-color: rgba(28, 19, 23, 0.90); }
+.dark .bg-white\/90 { background-color: rgba(28, 19, 23, 0.92); }
+.dark .bg-\[\#f6f4f2\] { background-color: #171114; }
+.dark .bg-gray-200 { background-color: #3a2d32; }
+.dark .bg-gray-300\/60, .dark .bg-gray-300\/70 { background-color: rgba(245, 238, 238, 0.16); }
+.dark .bg-\[\#6e1124\]\/10 { background-color: rgba(201, 154, 27, 0.16); }
+.dark .bg-red-50 { background-color: rgba(127, 29, 29, 0.38); }
+.dark .bg-red-100 { background-color: rgba(127, 29, 29, 0.45); }
+.dark .bg-amber-50, .dark .bg-amber-100 { background-color: rgba(146, 96, 10, 0.38); }
+.dark .bg-green-50, .dark .bg-green-100 { background-color: rgba(20, 83, 45, 0.45); }
+.dark .bg-blue-100 { background-color: rgba(30, 58, 138, 0.50); }
+
+.dark .border-gray-300, .dark .border-gray-300\/80, .dark .border-gray-200 {
+  border-color: #57454b;
+}
+.dark .divide-gray-300\/60 > :not([hidden]) ~ :not([hidden]),
+.dark .divide-gray-200 > :not([hidden]) ~ :not([hidden]) {
+  border-color: rgba(245, 238, 238, 0.18);
+}
+.dark .border-\[\#6e1124\], .dark .border-\[\#6e1124\]\/30, .dark .border-\[\#6e1124\]\/40 {
+  border-color: #a8556a;
+}
+.dark .hover\:border-\[\#6e1124\]:hover { border-color: var(--gold-500); }
+.dark .border-red-300 { border-color: #8a4444; }
+
+/* Form controls: dark surface + light text even where a page forgot
+   explicit classes. Checkboxes/radios/color/file keep native rendering
+   (color-scheme: dark already themes them). */
+.dark input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]):not([type="range"]),
+.dark select,
+.dark textarea {
+  background-color: #241a1e;
+  color: #f5eeee;
+  border-color: #57454b;
+}
+.dark input::placeholder, .dark textarea::placeholder {
+  color: rgba(245, 238, 238, 0.45);
 }
 
-/* Hero title on Home: must stay white on the dark photo. The h1 rule
-   above was overriding its white class, so it showed maroon/red and was
-   unreadable — fixed 2026-11-29. */
-#site-title {
-  color: #ffffff;
-}
-
-:focus-visible {
-  outline: 3px solid var(--gold-500);
-  outline-offset: 2px;
-  border-radius: 2px;
-}
+/* Tables (none yet, but keep future ones readable). */
+.dark table { color: #f5eeee; }
+.dark th, .dark td { border-color: #57454b; }

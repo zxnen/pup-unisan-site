@@ -2,21 +2,27 @@ import { Link } from 'react-router-dom'
 import { PageShell } from '../components/Layout'
 import { SITE } from '../content/site'
 import { backendProblem } from '../lib/supabase'
+import { useTheme } from '../theme/ThemeContext'
 
 export default function Home() {
+  const settings = useTheme()
+  const banner = settings.banner_url || '/banner.jpg'
+  const heroTitle = settings.site_name.includes('Unisan')
+    ? settings.site_name
+    : `${settings.site_name} – Unisan Campus`
   return (
     <>
       <section
         className="relative bg-maroon-900 bg-cover bg-center text-white"
-        style={{ backgroundImage: 'linear-gradient(rgba(63,11,22,0.78), rgba(63,11,22,0.78)), url(/banner.jpg)' }}
+        style={{ backgroundImage: `linear-gradient(rgba(63,11,22,0.78), rgba(63,11,22,0.78)), url("${banner}")` }}
         aria-labelledby="site-title"
       >
         <div className="mx-auto max-w-6xl px-4 py-12 md:py-14">
           <h1 id="site-title" className="max-w-[22ch] font-serif text-3xl text-white md:text-5xl">
-            Polytechnic University of the Philippines – Unisan Campus
+            {heroTitle}
           </h1>
           <p className="mt-4 font-serif text-2xl italic text-white md:text-3xl">
-            “{SITE.motto}” <span className="text-base not-italic text-white">({SITE.mottoTranslation})</span>
+            “{settings.motto}” <span className="text-base not-italic text-white">({SITE.mottoTranslation})</span>
           </p>
           <p className="mt-3 inline-block border-t-2 border-gold-500 pt-3 text-white">
             Serving Unisan, Quezon since {SITE.established}
@@ -35,7 +41,7 @@ export default function Home() {
           <div>
             <section id="about">
               <h2 className="text-2xl">Welcome to PUP Unisan</h2>
-              <p><b>Motto:</b> "{SITE.motto}" ({SITE.mottoTranslation})</p>
+              <p><b>Motto:</b> "{settings.motto}" ({SITE.mottoTranslation})</p>
               <p>{SITE.about}</p>
             </section>
 
@@ -59,7 +65,7 @@ export default function Home() {
               <h2 className="mt-8 text-2xl">Quick Facts</h2>
               <ul className="list-disc pl-5">
                 <li>Established {SITE.established}</li>
-                <li>Motto: {SITE.motto}</li>
+                <li>Motto: {settings.motto}</li>
                 <li>Colors: Maroon and Gold</li>
                 <li>Location: {SITE.addressHome}</li>
                 <li>Part of the Polytechnic University of the Philippines system</li>

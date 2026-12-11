@@ -105,7 +105,7 @@ export default function ManagePrograms() {
           <label htmlFor="pg-title" className="mt-3 block font-semibold">Title *</label>
           <input id="pg-title" value={title} onChange={(e) => setTitle(e.target.value)} className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-black" />
           <label htmlFor="pg-desc" className="mt-3 block font-semibold">Description</label>
-          <textarea id="pg-desc" value={description} onChange={(e) => setDescription(e.target.value)} rows={3} className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-black" />
+          <textarea id="pg-desc" value={description} onChange={(e) => setDescription(e.target.value)} rows={8} placeholder="Full program description shown on the program page. Separate paragraphs with a blank line." className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-black" />
           <label htmlFor="pg-level" className="mt-3 block font-semibold">Level</label>
           <select id="pg-level" value={level} onChange={(e) => setLevel(e.target.value)} className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-black">
             {LEVELS.map((l) => (

@@ -11,6 +11,9 @@ node_modules
 dist
 dist-ssr
 *.local
+.env
+.env.*
+!.env.example
 
 # Editor directories and files
 .vscode/*
@@ -23,12 +26,5 @@ dist-ssr
 *.sln
 *.sw?
 
-.env
-.env.*
-!.env.example
-node_modules
-dist
-
-supabase/.temp/
-
+# Supabase CLI local state
 supabase/.temp/
