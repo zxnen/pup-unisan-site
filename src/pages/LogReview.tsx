@@ -11,7 +11,12 @@ import {
 } from '../lib/logs'
 import type { ActivityLog, LogBackup } from '../lib/types'
 
-const inputClass = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-black'
+const inputClass =
+  'w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-gold-500'
+const btnGhost =
+  'rounded-lg border border-line bg-surface px-4 py-2 font-semibold text-ink hover:border-gold-500 disabled:opacity-60'
+const btnPrimary =
+  'rounded-lg bg-maroon-700 px-5 py-3 font-semibold text-white hover:opacity-90 disabled:opacity-50'
 
 function summaryOf(log: ActivityLog): string {
   return typeof log.detail?.summary === 'string' ? log.detail.summary : log.action
@@ -79,13 +84,13 @@ export default function LogReview() {
     })
   }, [logs, from, to, actor, action, search])
 
-  if (loading || !loaded) return <p className="text-black">Loading…</p>
+  if (loading || !loaded) return <p className="text-ink">Loading…</p>
   if (!user) return <Navigate to="/login" replace />
   if (profile && profile.role !== 'admin') {
     return (
       <div className="mx-auto max-w-2xl">
         <h1 className="text-3xl">Log review</h1>
-        <p className="text-black">Only the admin can view the activity log.</p>
+        <p className="text-ink">Only the admin can view the activity log.</p>
       </div>
     )
   }
@@ -114,31 +119,52 @@ export default function LogReview() {
 
   return (
     <div className="mx-auto max-w-3xl">
+      <p className="text-sm font-bold uppercase tracking-wide text-gold-600 dark:text-gold-300">
+        Admin · Activity
+      </p>
       <h1 className="text-3xl">Log review</h1>
-      <p className="text-black">
+      <p className="mt-2 max-w-xl text-muted">
         Who changed what, when — last {LOG_WINDOW_DAYS} days only. Older entries are backed up
         to the archive before they leave this list (nightly if pg_cron is enabled, or with the
         button below).
       </p>
-      {notice ? <p className="mt-3 text-sm text-black">{notice}</p> : null}
+      {notice ? (
+        <p className="mt-3 rounded-lg border border-line bg-surface p-3 text-sm text-ink">{notice}</p>
+      ) : null}
 
-      <section className="mt-4 rounded-xl border border-gray-300 bg-white/65 p-4">
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {(
+          [
+            ['Entries (30 days)', logs.length],
+            ['Showing', filtered.length],
+            ['Actors', actors.length],
+            ['Action types', actions.length],
+          ] as const
+        ).map(([label, value]) => (
+          <div key={label} className="rounded-2xl border border-line bg-surface p-3 text-center">
+            <p className="text-2xl font-bold text-ink">{value}</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</p>
+          </div>
+        ))}
+      </div>
+
+      <section className="sticky top-0 z-10 mt-4 rounded-2xl border border-line bg-surface/95 p-4 backdrop-blur">
         <h2 className="text-xl">Filter</h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label htmlFor="log-from" className="block font-semibold text-black">
+            <label htmlFor="log-from" className="block font-semibold text-ink">
               From date
             </label>
             <input id="log-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} className={inputClass} />
           </div>
           <div>
-            <label htmlFor="log-to" className="block font-semibold text-black">
+            <label htmlFor="log-to" className="block font-semibold text-ink">
               To date
             </label>
             <input id="log-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} className={inputClass} />
           </div>
           <div>
-            <label htmlFor="log-actor" className="block font-semibold text-black">
+            <label htmlFor="log-actor" className="block font-semibold text-ink">
               Actor
             </label>
             <select id="log-actor" value={actor} onChange={(e) => setActor(e.target.value)} className={inputClass}>
@@ -151,7 +177,7 @@ export default function LogReview() {
             </select>
           </div>
           <div>
-            <label htmlFor="log-action" className="block font-semibold text-black">
+            <label htmlFor="log-action" className="block font-semibold text-ink">
               Action type
             </label>
             <select id="log-action" value={action} onChange={(e) => setAction(e.target.value)} className={inputClass}>
@@ -164,7 +190,7 @@ export default function LogReview() {
             </select>
           </div>
         </div>
-        <label htmlFor="log-search" className="mt-3 block font-semibold text-black">
+        <label htmlFor="log-search" className="mt-3 block font-semibold text-ink">
           Search
         </label>
         <input
@@ -178,7 +204,7 @@ export default function LogReview() {
           <button
             type="button"
             onClick={() => downloadText(`activity-logs-${stamp}.csv`, logsToCsv(filtered), 'text/csv')}
-            className="rounded-lg border border-gray-300 bg-white px-4 py-2.5 font-semibold text-black"
+            className={`${btnGhost} py-2.5`}
           >
             Export CSV ({filtered.length})
           </button>
@@ -191,10 +217,25 @@ export default function LogReview() {
                 'application/json',
               )
             }
-            className="rounded-lg border border-gray-300 bg-white px-4 py-2.5 font-semibold text-black"
+            className={`${btnGhost} py-2.5`}
           >
             Export JSON ({filtered.length})
           </button>
+          {from || to || actor !== 'all' || action !== 'all' || search ? (
+            <button
+              type="button"
+              onClick={() => {
+                setFrom('')
+                setTo('')
+                setActor('all')
+                setAction('all')
+                setSearch('')
+              }}
+              className={`${btnGhost} py-2.5`}
+            >
+              Clear filters
+            </button>
+          ) : null}
         </div>
       </section>
 
@@ -203,32 +244,33 @@ export default function LogReview() {
           Entries ({filtered.length} of {logs.length})
         </h2>
         {filtered.length === 0 ? (
-          <p className="mt-2 text-black">
+          <p className="mt-2 rounded-2xl border border-line bg-surface p-6 text-center text-ink">
             No log entries match. New admin/manager/faculty actions are recorded here as they
             happen.
           </p>
         ) : (
           <ul className="mt-3 space-y-3">
             {filtered.map((log) => (
-              <li key={log.id} className="rounded-xl border border-gray-300 bg-white/65 p-4">
-                <p className="font-semibold text-black">{summaryOf(log)}</p>
-                <p className="text-sm text-black/70">
+              <li key={log.id} className="rounded-2xl border border-line bg-surface p-4">
+                <p className="font-semibold text-ink">{summaryOf(log)}</p>
+                <p className="text-sm text-muted">
                   {new Date(log.created_at).toLocaleString('en-PH')} ·{' '}
                   {log.actor_email ?? 'unknown actor'}
-                  {log.actor_role ? ` (${log.actor_role})` : ''} · {log.action} ·{' '}
+                  {log.actor_role ? ` (${log.actor_role})` : ''} ·{' '}
+                  <span className="rounded-full bg-maroon-100 px-2 py-0.5 text-xs font-bold text-maroon-900 dark:bg-maroon-900 dark:text-maroon-100">{log.action}</span>{' '}·{' '}
                   {log.target_type}
                   {log.target_id ? ` · ${log.target_id}` : ''}
                 </p>
                 <button
                   type="button"
                   onClick={() => setExpanded(expanded === log.id ? null : log.id)}
-                  className="mt-2 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-semibold text-black"
+                  className={`${btnGhost} mt-2 px-3 py-1.5 text-sm`}
                   aria-expanded={expanded === log.id}
                 >
                   {expanded === log.id ? 'Hide detail' : 'Show detail'}
                 </button>
                 {expanded === log.id ? (
-                  <pre className="mt-2 overflow-x-auto rounded-lg bg-white p-3 text-sm text-black">
+                  <pre className="mt-2 overflow-x-auto rounded-lg border border-line bg-surface p-3 text-sm text-ink">
                     {JSON.stringify(log.detail ?? {}, null, 2)}
                   </pre>
                 ) : null}
@@ -238,9 +280,9 @@ export default function LogReview() {
         )}
       </section>
 
-      <section className="mt-6 rounded-xl border border-gray-300 bg-white/65 p-4">
+      <section className="mt-6 rounded-2xl border border-line bg-surface p-4">
         <h2 className="text-xl">Backups</h2>
-        <p className="text-black">
+        <p className="mt-1 text-muted">
           Entries older than {LOG_WINDOW_DAYS} days move to the archive table; each run is
           recorded here. Backups are kept until you delete them in Supabase.
         </p>
@@ -248,22 +290,22 @@ export default function LogReview() {
           type="button"
           disabled={busy}
           onClick={() => void onBackup()}
-          className="mt-3 rounded-lg bg-[#6e1124] px-5 py-3 font-semibold text-white disabled:opacity-50"
+          className={`${btnPrimary} mt-3`}
         >
           Back up &amp; archive older than {LOG_WINDOW_DAYS} days
         </button>
         {backups.length === 0 ? (
-          <p className="mt-3 text-sm text-black/70">No backups recorded yet.</p>
+          <p className="mt-3 text-sm text-muted">No backups recorded yet.</p>
         ) : (
           <ul className="mt-3 space-y-2">
             {backups.map((b) => (
-              <li key={b.id} className="rounded-lg bg-white p-3 text-black">
+              <li key={b.id} className="rounded-lg border border-line bg-surface p-3 text-ink">
                 <strong>{new Date(b.created_at).toLocaleString('en-PH')}</strong> —{' '}
                 {b.row_count} {b.row_count === 1 ? 'entry' : 'entries'} archived
                 {b.oldest_at && b.newest_at
                   ? ` (${new Date(b.oldest_at).toLocaleDateString('en-PH')} to ${new Date(b.newest_at).toLocaleDateString('en-PH')})`
                   : ''}
-                {b.note ? <span className="text-black/70"> · {b.note}</span> : null}
+                {b.note ? <span className="text-muted"> · {b.note}</span> : null}
               </li>
             ))}
           </ul>

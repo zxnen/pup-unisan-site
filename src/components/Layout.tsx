@@ -20,8 +20,6 @@ const ADMIN_LINKS = [
   { to: '/dashboard/comments', label: 'Comments moderation' },
   { to: '/dashboard/settings', label: 'Site appearance' },
   { to: '/dashboard/logs', label: 'Log review' },
-  { to: '/dashboard/profile', label: 'My profile' },
-  { to: '/dashboard/articles', label: 'My articles' },
   { to: '/dashboard/account', label: 'My account' },
 ]
 

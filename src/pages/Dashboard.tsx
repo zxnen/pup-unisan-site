@@ -178,8 +178,14 @@ export default function Dashboard() {
   }, [isAdmin])
 
   const sections: Section[] = [
-    { to: '/dashboard/profile', title: 'My profile', desc: 'Edit the public profile shown on the Faculty page.', icon: Icons.profile },
-    { to: '/dashboard/articles', title: 'My articles', desc: 'Write, edit, publish, and unpublish your articles.', icon: Icons.article },
+    // My profile / My articles are faculty pages — hidden from admin
+    // (Ian, Dec 11). Non-admin roles keep them, unchanged.
+    ...(!isAdmin
+      ? [
+          { to: '/dashboard/profile', title: 'My profile', desc: 'Edit the public profile shown on the Faculty page.', icon: Icons.profile },
+          { to: '/dashboard/articles', title: 'My articles', desc: 'Write, edit, publish, and unpublish your articles.', icon: Icons.article },
+        ]
+      : []),
     { to: '/dashboard/comments', title: 'Moderate comments', desc: 'Hide, restore, or delete comments on articles and announcements.', icon: Icons.comments },
     ...(isManager
       ? [

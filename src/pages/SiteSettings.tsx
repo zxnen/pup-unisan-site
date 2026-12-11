@@ -12,8 +12,13 @@ import {
 import { DEFAULT_SETTINGS, type MediaAsset, type SiteSettings } from '../lib/types'
 import { useThemeControls } from '../theme/ThemeContext'
 
-const inputClass = 'w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-black'
-const labelClass = 'mt-4 block font-semibold text-black'
+const inputClass =
+  'w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-gold-500'
+const btnPrimary =
+  'rounded-lg bg-maroon-700 px-5 py-3 font-semibold text-white hover:opacity-90 disabled:opacity-50'
+const btnGhost =
+  'rounded-lg border border-line bg-surface px-4 py-2 font-semibold text-ink hover:border-gold-500 disabled:opacity-50'
+const labelClass = 'mt-4 block font-semibold text-ink'
 
 function isHexColor(v: string): boolean {
   return /^#[0-9a-fA-F]{6}$/.test(v.trim())
@@ -49,13 +54,13 @@ export default function SiteSettingsPage() {
   }, [form, setPreview])
   useEffect(() => () => setPreview(null), [setPreview])
 
-  if (loading || !form) return <p className="text-black">Loading…</p>
+  if (loading || !form) return <p className="text-ink">Loading…</p>
   if (!user) return <Navigate to="/login" replace />
   if (profile && profile.role !== 'admin') {
     return (
       <div className="mx-auto max-w-2xl">
         <h1 className="text-3xl">Site appearance</h1>
-        <p className="text-black">Only the admin can change the site appearance.</p>
+        <p className="text-ink">Only the admin can change the site appearance.</p>
       </div>
     )
   }
@@ -200,7 +205,7 @@ export default function SiteSettingsPage() {
           className={`${inputClass} mt-2`}
           style={{ fontFamily: value }}
         />
-        <p className="mt-1 text-black" style={{ fontFamily: value }}>
+        <p className="mt-1 text-ink" style={{ fontFamily: value }}>
           Preview: Polytechnic University of the Philippines – Unisan Campus
         </p>
       </>
@@ -220,7 +225,7 @@ export default function SiteSettingsPage() {
             type="color"
             value={isHexColor(value) ? value : '#000000'}
             onChange={(e) => set(key, e.target.value)}
-            className="h-11 w-16 cursor-pointer rounded border border-gray-300 bg-white"
+            className="h-11 w-16 cursor-pointer rounded border border-line bg-surface"
           />
           <input
             aria-label={`${label} hex value`}
@@ -239,7 +244,7 @@ export default function SiteSettingsPage() {
     const current = kind === 'logo' ? form?.logo_url : form?.banner_url
     return (
       <div className="mt-3">
-        <p className="font-semibold text-black">
+        <p className="font-semibold text-ink">
           {kind === 'logo' ? 'Logo' : 'Banner'} library
         </p>
         <div className="mt-2 flex flex-wrap gap-3">
@@ -247,14 +252,14 @@ export default function SiteSettingsPage() {
             <img
               src={kind === 'logo' ? '/logo.png' : '/banner.jpg'}
               alt={`Built-in default ${kind}`}
-              className="h-20 w-28 rounded-lg border border-gray-300 bg-white object-cover"
+              className="h-20 w-28 rounded-lg border border-line bg-surface object-cover"
             />
-            <figcaption className="mt-1 text-sm text-black">Built-in default</figcaption>
+            <figcaption className="mt-1 text-sm text-ink">Built-in default</figcaption>
             <button
               type="button"
               disabled={busy || !current}
               onClick={() => void onSwitch(kind, null)}
-              className="mt-1 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-semibold text-black disabled:opacity-50"
+              className="mt-1 rounded-lg border border-line bg-surface px-3 py-1.5 text-sm font-semibold text-ink disabled:opacity-50"
             >
               {!current ? 'In use' : 'Use this'}
             </button>
@@ -264,9 +269,9 @@ export default function SiteSettingsPage() {
               <img
                 src={asset.url}
                 alt={`Uploaded ${kind} from ${new Date(asset.created_at).toLocaleDateString('en-PH')}`}
-                className="h-20 w-28 rounded-lg border border-gray-300 bg-white object-cover"
+                className="h-20 w-28 rounded-lg border border-line bg-surface object-cover"
               />
-              <figcaption className="mt-1 text-sm text-black">
+              <figcaption className="mt-1 text-sm text-ink">
                 {new Date(asset.created_at).toLocaleDateString('en-PH')}
               </figcaption>
               <div className="mt-1 flex flex-wrap gap-1">
@@ -274,7 +279,7 @@ export default function SiteSettingsPage() {
                   type="button"
                   disabled={busy || current === asset.url}
                   onClick={() => void onSwitch(kind, asset.url)}
-                  className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-semibold text-black disabled:opacity-50"
+                  className="rounded-lg border border-line bg-surface px-3 py-1.5 text-sm font-semibold text-ink disabled:opacity-50"
                 >
                   {current === asset.url ? 'In use' : 'Use this'}
                 </button>
@@ -282,7 +287,7 @@ export default function SiteSettingsPage() {
                   type="button"
                   disabled={busy}
                   onClick={() => void onDeleteAsset(asset)}
-                  className="rounded-lg border border-red-300 bg-white px-3 py-1.5 text-sm font-semibold text-red-800 disabled:opacity-50"
+                  className="rounded-lg border border-red-300 bg-surface px-3 py-1.5 text-sm font-semibold text-red-800 hover:border-red-500 disabled:opacity-50 dark:text-red-300"
                 >
                   Delete
                 </button>
@@ -291,7 +296,7 @@ export default function SiteSettingsPage() {
           ))}
         </div>
         {list.length === 0 ? (
-          <p className="mt-2 text-sm text-black/70">
+          <p className="mt-2 text-sm text-muted">
             No uploaded {kind}s yet. Uploads stay here so you can switch back anytime.
           </p>
         ) : null}
@@ -301,16 +306,37 @@ export default function SiteSettingsPage() {
 
   return (
     <div className="mx-auto max-w-3xl">
+      <p className="text-sm font-bold uppercase tracking-wide text-gold-600 dark:text-gold-300">
+        Admin · Appearance
+      </p>
       <h1 className="text-3xl">Site appearance</h1>
-      <p className="text-black">
+      <p className="mt-2 max-w-xl text-muted">
         Logo, banner, colors, fonts, site name, and motto. Changes preview live on this page
         (watch the header) — nothing is saved until you tap Save, and leaving without saving
         reverts the preview.
       </p>
-      {notice ? <p className="mt-3 text-sm text-black">{notice}</p> : null}
+      {notice ? (
+        <p className="mt-3 rounded-lg border border-line bg-surface p-3 text-sm text-ink">{notice}</p>
+      ) : null}
+
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {(
+          [
+            ['Logos in library', assets.filter((a) => a.kind === 'logo').length],
+            ['Banners in library', assets.filter((a) => a.kind === 'banner').length],
+            ['Logo', form.logo_url ? 'Uploaded' : 'Built-in'],
+            ['Banner', form.banner_url ? 'Uploaded' : 'Built-in'],
+          ] as const
+        ).map(([label, value]) => (
+          <div key={label} className="rounded-2xl border border-line bg-surface p-3 text-center">
+            <p className="text-2xl font-bold text-ink">{value}</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</p>
+          </div>
+        ))}
+      </div>
 
       {/* Live preview card */}
-      <section aria-label="Preview" className="mt-4 overflow-hidden rounded-xl border border-gray-300">
+      <section aria-label="Preview" className="mt-4 overflow-hidden rounded-2xl border border-line">
         <div
           className="bg-cover bg-center px-4 py-6 text-white"
           style={{
@@ -333,7 +359,7 @@ export default function SiteSettingsPage() {
             </div>
           </div>
         </div>
-        <div className="flex gap-2 bg-white/65 px-4 py-3">
+        <div className="flex gap-2 bg-surface px-4 py-3">
           <span
             className="rounded-lg px-4 py-2 font-semibold text-white"
             style={{ backgroundColor: form.primary_color, fontFamily: form.body_font }}
@@ -341,7 +367,7 @@ export default function SiteSettingsPage() {
             Primary
           </span>
           <span
-            className="rounded-lg px-4 py-2 font-semibold text-black"
+            className="rounded-lg px-4 py-2 font-semibold text-ink"
             style={{ backgroundColor: form.accent_color, color: '#1a1207', fontFamily: form.body_font }}
           >
             Accent
@@ -349,7 +375,7 @@ export default function SiteSettingsPage() {
         </div>
       </section>
 
-      <section className="mt-4 rounded-xl border border-gray-300 bg-white/65 p-4">
+      <section className="mt-4 rounded-2xl border border-line bg-surface p-4">
         <h2 className="text-xl">Colors, fonts, and text</h2>
         <div className="grid gap-2 sm:grid-cols-2">
           {colorField('Primary color', 'primary_color')}
@@ -375,12 +401,12 @@ export default function SiteSettingsPage() {
           onChange={(e) => set('motto', e.target.value)}
           className={inputClass}
         />
-        <div className="mt-5 flex flex-wrap gap-2">
+        <div className="sticky bottom-3 mt-5 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface/95 p-3 backdrop-blur">
           <button
             type="button"
             disabled={busy || !dirty}
             onClick={() => void onSave()}
-            className="rounded-lg bg-[#6e1124] px-5 py-3 font-semibold text-white disabled:opacity-50"
+            className={btnPrimary}
           >
             Save appearance
           </button>
@@ -388,17 +414,17 @@ export default function SiteSettingsPage() {
             type="button"
             disabled={busy}
             onClick={() => void onReset()}
-            className="rounded-lg border border-gray-300 bg-white px-5 py-3 font-semibold text-black disabled:opacity-50"
+            className={`${btnGhost} px-5 py-3`}
           >
             Reset to default (maroon/gold)
           </button>
         </div>
-        {dirty ? <p className="mt-2 text-sm text-black/70">Unsaved changes — preview only.</p> : null}
+        <span className="text-sm text-muted">{dirty ? 'Unsaved changes — preview only.' : 'All changes saved.'}</span>
       </section>
 
-      <section className="mt-4 rounded-xl border border-gray-300 bg-white/65 p-4">
+      <section className="mt-4 rounded-2xl border border-line bg-surface p-4">
         <h2 className="text-xl">Logo and banner</h2>
-        <p className="text-black">
+        <p className="mt-1 text-muted">
           Uploading applies the new image immediately and keeps every old version in the library
           below — switch back in one click. Old images are never deleted automatically.
         </p>
@@ -407,7 +433,7 @@ export default function SiteSettingsPage() {
             type="button"
             disabled={busy}
             onClick={() => logoInput.current?.click()}
-            className="rounded-lg bg-[#6e1124] px-5 py-3 font-semibold text-white disabled:opacity-50"
+            className={btnPrimary}
           >
             Upload new logo
           </button>
@@ -415,7 +441,7 @@ export default function SiteSettingsPage() {
             type="button"
             disabled={busy}
             onClick={() => bannerInput.current?.click()}
-            className="rounded-lg bg-[#6e1124] px-5 py-3 font-semibold text-white disabled:opacity-50"
+            className={btnPrimary}
           >
             Upload new banner
           </button>

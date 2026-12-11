@@ -128,6 +128,8 @@ export default function MyArticles() {
 
   if (loading || !loaded) return <p className="py-10 text-center text-muted">Loading…</p>
   if (!user) return <Navigate to="/login" replace />
+  // Admin has no faculty profile/articles (Ian, Dec 11) — back to dashboard.
+  if (profile?.role === 'admin') return <Navigate to="/dashboard" replace />
   if (profile && profile.role !== 'faculty') {
     return (
       <div className="mx-auto max-w-2xl">

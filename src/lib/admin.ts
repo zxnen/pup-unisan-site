@@ -73,8 +73,20 @@ export async function createProfile(fields: {
   return { ok: true }
 }
 
+/** Self-protection: the signed-in admin can never change their own
+ *  role or delete their own profile (would lock themselves out).
+ *  Enforced here in the lib, not just hidden in the UI. */
+async function isSelf(id: string): Promise<boolean> {
+  if (!supabase) return false
+  const { data } = await supabase.auth.getUser()
+  return data.user?.id === id
+}
+
 export async function updateProfileRole(id: string, role: StaffProfile['role']): Promise<Result> {
   if (!supabase) return { ok: false, message: 'Supabase is not connected.' }
+  if (await isSelf(id)) {
+    return { ok: false, message: 'You cannot change your own role. Ask another admin to do it.' }
+  }
   const { data: before } = await supabase
     .from('profiles')
     .select('email, role')
@@ -107,6 +119,9 @@ export async function triggerPasswordReset(id: string): Promise<Result> {
 
 export async function deleteProfile(id: string): Promise<Result> {
   if (!supabase) return { ok: false, message: 'Supabase is not connected.' }
+  if (await isSelf(id)) {
+    return { ok: false, message: 'You cannot delete your own account. Ask another admin to do it.' }
+  }
   const { data: before } = await supabase
     .from('profiles')
     .select('email, role')
